@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIMFLO — Location Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: Arial, sans-serif; background: #1a1a2e; color: #e0e0e0; height: 100vh; display: flex; flex-direction: column; }
+
+  /* Header */
+  .header { background: #16213e; padding: 14px 24px; display: flex; align-items: center; gap: 18px; border-bottom: 2px solid #0f3460; }
+  .header h1 { font-size: 22px; color: #fff; letter-spacing: 1px; }
+  .header h1 span { color: #00a8cc; }
+  .header .subtitle { font-size: 13px; color: #8899aa; margin-left: auto; }
+
+  /* Main layout */
+  .main { flex: 1; display: flex; overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar { width: 380px; background: #16213e; border-right: 2px solid #0f3460; overflow-y: auto; }
+  .sidebar::-webkit-scrollbar { width: 6px; }
+  .sidebar::-webkit-scrollbar-thumb { background: #0f3460; border-radius: 3px; }
+
+  .loc-card { padding: 16px 20px; border-bottom: 1px solid #0f3460; cursor: pointer; transition: background 0.2s; }
+  .loc-card:hover, .loc-card.active { background: #1a2744; }
+  .loc-card .state-badge { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 2px 8px; border-radius: 3px; margin-bottom: 6px; }
+  .badge-tx { background: #0f3460; color: #00a8cc; }
+  .badge-az { background: #3d1a00; color: #e8a838; }
+  .badge-ks { background: #1a3d1a; color: #6bcf6b; }
+  .loc-card h3 { font-size: 15px; color: #fff; margin-bottom: 4px; }
+  .loc-card .addr { font-size: 12px; color: #7a8fa6; margin-bottom: 8px; }
+  .loc-card .role { font-size: 12px; color: #00a8cc; font-weight: 600; margin-bottom: 6px; }
+  .loc-card .desc { font-size: 12px; color: #99aabb; line-height: 1.5; }
+  .loc-card .stats { display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+  .loc-card .stat { background: #0d1b30; padding: 6px 10px; border-radius: 4px; font-size: 11px; }
+  .loc-card .stat .val { color: #00a8cc; font-weight: 700; }
+
+  /* Map */
+  #map { flex: 1; }
+
+  /* Popup */
+  .leaflet-popup-content-wrapper { background: #16213e; color: #e0e0e0; border-radius: 6px; border: 1px solid #0f3460; }
+  .leaflet-popup-tip { background: #16213e; }
+  .leaflet-popup-content { font-family: Arial, sans-serif; font-size: 13px; line-height: 1.5; }
+  .leaflet-popup-content h3 { color: #00a8cc; margin-bottom: 4px; font-size: 14px; }
+  .leaflet-popup-content .popup-role { color: #e8a838; font-weight: 600; font-size: 12px; }
+
+  /* Summary bar */
+  .summary-bar { background: #16213e; border-top: 2px solid #0f3460; padding: 10px 24px; display: flex; gap: 32px; font-size: 13px; }
+  .summary-bar .item { display: flex; align-items: center; gap: 6px; }
+  .summary-bar .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot-tx { background: #00a8cc; }
+  .dot-az { background: #e8a838; }
+  .dot-ks { background: #6bcf6b; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>SIMFLO <span>Location Dashboard</span></h1>
+  <div class="subtitle">Founded 1951 &bull; Lubbock, TX &bull; Vertical & Submersible Turbine Pumps</div>
+</div>
+
+<div class="main">
+  <div class="sidebar" id="sidebar"></div>
+  <div id="map"></div>
+</div>
+
+<div class="summary-bar">
+  <div class="item"><span class="dot dot-tx"></span> Texas &mdash; HQ + Manufacturing + Testing</div>
+  <div class="item"><span class="dot dot-az"></span> Arizona &mdash; Testing + Distribution</div>
+  <div class="item"><span class="dot dot-ks"></span> Kansas &mdash; Distribution + Testing</div>
+</div>
+
+<script>
+const locations = [
+  {
+    id: 'hq',
+    name: 'SIMFLO Headquarters & Manufacturing',
+    address: '2605 Interstate 27, Lubbock, TX 79404',
+    state: 'TX',
+    role: 'Corporate HQ / Manufacturing',
+    lat: 33.5386,
+    lng: -101.8468,
+    color: '#00a8cc',
+    desc: 'Family-owned since 1951. Main corporate headquarters, engineering center, and primary manufacturing campus. Engineers and manufactures vertical and submersible turbine pumps for municipal, industrial, agricultural, mining, and hydrocarbon applications.',
+    stats: [
+      { label: 'Founded', val: '1951' },
+      { label: 'Type', val: 'HQ + Mfg' }
+    ]
+  },
+  {
+    id: 'epf',
+    name: 'Engineered Products Facility',
+    address: '605 26th Street, Lubbock, TX 79404',
+    state: 'TX',
+    role: 'Testing & Quality Control',
+    lat: 33.5392,
+    lng: -101.8445,
+    color: '#00a8cc',
+    desc: 'State-of-the-art 35,000 sq ft facility adjacent to HQ. Features test wells up to 80 feet deep for full-capacity vertical and submersible turbine pump testing. One-of-a-kind on-site witness test experience with full view of test lab and digital readouts (also available remotely). Includes new Quality Control Center.',
+    stats: [
+      { label: 'Size', val: '35,000 sqft' },
+      { label: 'Wells', val: '80 ft deep' },
+      { label: 'Feature', val: 'Witness Testing' }
+    ]
+  },
+  {
+    id: 'az',
+    name: 'Arizona Testing & Distribution Hub',
+    address: '761 E. Stewart St, Willcox, AZ 85643',
+    state: 'AZ',
+    role: 'Pump Testing + West Coast Distribution',
+    lat: 32.2529,
+    lng: -109.8280,
+    color: '#e8a838',
+    desc: '10,000 sq ft turbine pump testing site with redesigned test pit for 4" to 9" submersible pumps. Updated valves and metering systems, new decking and grading, two 10-ton cranes with 40,000 lb lift capacity. Medium-voltage power supports testing up to 1,000 HP and flow rates of 30,000 GPM. Also serves as distribution warehouse for faster shipments to AZ, CA, and the broader West Coast.',
+    stats: [
+      { label: 'Size', val: '10,000 sqft' },
+      { label: 'Max HP', val: '1,000 HP' },
+      { label: 'Flow', val: '30,000 GPM' },
+      { label: 'Cranes', val: '2 x 10-ton' }
+    ]
+  },
+  {
+    id: 'ks',
+    name: 'Garden City Distribution & Testing',
+    address: '2726 Jones Ave, Garden City, KS 67846',
+    state: 'KS',
+    role: 'Distribution / Sales / Testing',
+    lat: 37.9717,
+    lng: -100.8727,
+    color: '#6bcf6b',
+    desc: 'Regional office, warehouse, distribution, and testing facility serving agricultural and municipal markets across the central U.S. Originally opened as Simmons Pump\'s second location. New 20,000 sq ft facility planned on 12-acre site at 3895 Solar Ave. Custom-built pumps and pumping systems for agricultural, residential, municipal, and industrial use.',
+    stats: [
+      { label: 'New Site', val: '12 acres' },
+      { label: 'Planned', val: '20,000 sqft' },
+      { label: 'Markets', val: 'Ag / Muni' }
+    ]
+  }
+];
+
+// --- Map ---
+const map = L.map('map', { zoomControl: true }).setView([34.5, -103.5], 5);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; CARTO',
+  maxZoom: 18
+}).addTo(map);
+
+const markers = {};
+
+locations.forEach(loc => {
+  const icon = L.divIcon({
+    className: '',
+    html: `<div style="width:18px;height:18px;background:${loc.color};border:3px solid #fff;border-radius:50%;box-shadow:0 0 8px ${loc.color}88;"></div>`,
+    iconSize: [18, 18],
+    iconAnchor: [9, 9]
+  });
+
+  const marker = L.marker([loc.lat, loc.lng], { icon }).addTo(map);
+  marker.bindPopup(`<h3>${loc.name}</h3><div class="popup-role">${loc.role}</div><div style="margin-top:4px;">${loc.address}</div>`);
+  markers[loc.id] = marker;
+});
+
+// Fit bounds
+const group = L.featureGroup(Object.values(markers));
+map.fitBounds(group.getBounds().pad(0.3));
+
+// --- Sidebar ---
+const sidebar = document.getElementById('sidebar');
+
+locations.forEach(loc => {
+  const badgeClass = loc.state === 'TX' ? 'badge-tx' : loc.state === 'AZ' ? 'badge-az' : 'badge-ks';
+  const statsHtml = loc.stats.map(s => `<div class="stat"><span class="val">${s.val}</span> ${s.label}</div>`).join('');
+
+  const card = document.createElement('div');
+  card.className = 'loc-card';
+  card.dataset.id = loc.id;
+  card.innerHTML = `
+    <span class="state-badge ${badgeClass}">${loc.state}</span>
+    <h3>${loc.name}</h3>
+    <div class="addr">${loc.address}</div>
+    <div class="role">${loc.role}</div>
+    <div class="desc">${loc.desc}</div>
+    <div class="stats">${statsHtml}</div>
+  `;
+
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.loc-card').forEach(c => c.classList.remove('active'));
+    card.classList.add('active');
+    map.flyTo([loc.lat, loc.lng], 12, { duration: 1 });
+    markers[loc.id].openPopup();
+  });
+
+  sidebar.appendChild(card);
+});
+</script>
+</body>
+</html>
